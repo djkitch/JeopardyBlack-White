@@ -85,6 +85,153 @@ let isPlayButtonClickable = true; // Only clickable when the game haven't starte
 
 $("#play").on("click", handleClickOfPlay);
 
+// Players and turn tracking
+let players = []; // e.g. ["Player 1", "Player 2"]
+let currentPlayerIndex = 0;
+let points = []; // parallel array to `players`
+$("#set-players").on("click", handleSetPlayers);
+
+// penalty and grouping options
+let penalizeWrong = false;
+let groupTeams = false;
+let teamSize = 2;
+
+$("#penalize-wrong").on("change", function () {
+  penalizeWrong = $(this).is(":checked");
+  saveState();
+});
+
+$("#group-teams").on("change", function () {
+  groupTeams = $(this).is(":checked");
+  $("#team-size").toggle(groupTeams);
+  saveState();
+});
+
+$("#team-size").on("change", function () {
+  teamSize = parseInt($(this).val(), 10) || 1;
+  saveState();
+});
+
+$("#player-names").on("input", ".player-name", function () {
+  const idx = parseInt($(this).attr("data-index"), 10);
+  if (!Number.isNaN(idx) && players[idx] !== undefined) {
+    players[idx] = $(this).val() || `Player ${idx + 1}`;
+    updateScoreboard();
+    saveState();
+  }
+});
+
+function handleSetPlayers () {
+  const n = parseInt($("#num-players").val(), 10) || 1;
+  players = [];
+  points = [];
+
+  if (groupTeams) {
+    // create teams of size `teamSize`
+    const teamCount = Math.max(1, Math.ceil(n / teamSize));
+    for (let i = 0; i < teamCount; i++) {
+      players.push(`Team ${i + 1}`);
+      points.push(0);
+    }
+  } else {
+    for (let i = 0; i < n; i++) {
+      players.push(`Player ${i + 1}`);
+      points.push(0);
+    }
+  }
+
+  currentPlayerIndex = 0;
+  renderPlayerNames();
+  updateTurnDisplay();
+  updateScoreboard();
+  saveState();
+}
+
+function renderPlayerNames () {
+  const $container = $("#player-names");
+  $container.html("");
+  players.forEach((p, i) => {
+    const $input = $(`<input class="player-name" data-index="${i}" value="${p}">`);
+    if (i === currentPlayerIndex) $input.addClass('current');
+    $container.append($input);
+  });
+}
+
+function saveState () {
+  const state = {
+    players,
+    points,
+    currentPlayerIndex,
+    penalizeWrong,
+    groupTeams,
+    teamSize
+  };
+  try {
+    localStorage.setItem('jeopardyState', JSON.stringify(state));
+  } catch (e) {
+    console.warn('Could not save state', e);
+  }
+}
+
+function loadState () {
+  try {
+    const raw = localStorage.getItem('jeopardyState');
+    if (!raw) return;
+    const state = JSON.parse(raw);
+    if (state.players && Array.isArray(state.players) && state.players.length > 0) {
+      players = state.players;
+      points = state.points || players.map(() => 0);
+      currentPlayerIndex = state.currentPlayerIndex || 0;
+      penalizeWrong = !!state.penalizeWrong;
+      groupTeams = !!state.groupTeams;
+      teamSize = state.teamSize || 2;
+
+      // update UI
+      $("#num-players").val(players.length);
+      $("#penalize-wrong").prop('checked', penalizeWrong);
+      $("#group-teams").prop('checked', groupTeams);
+      $("#team-size").val(teamSize).toggle(groupTeams);
+
+      renderPlayerNames();
+      updateTurnDisplay();
+      updateScoreboard();
+    }
+  } catch (e) {
+    console.warn('Could not load state', e);
+  }
+}
+
+function updateTurnDisplay () {
+  if (players.length === 0) {
+    $("#turn-display").text("Current turn: —");
+  } else {
+    $("#turn-display").text(`Current turn: ${players[currentPlayerIndex]}`);
+    // highlight current player input if present
+    $(".player-name").removeClass("current");
+    $(`.player-name[data-index="${currentPlayerIndex}"]`).addClass("current");
+    // highlight scoreboard entry
+    $(".score-entry").removeClass("current");
+    $(`.score-entry[data-index="${currentPlayerIndex}"]`).addClass("current");
+  }
+}
+
+function updateScoreboard () {
+  if (players.length === 0) {
+    $("#scoreboard-list").text("—");
+    return;
+  }
+
+  const $list = $("#scoreboard-list");
+  $list.html("");
+  players.forEach((p, i) => {
+    const score = points[i] || 0;
+    const $entry = $(`<div class="score-entry" data-index="${i}">${p}: ${score}</div>`);
+    if (i === currentPlayerIndex) $entry.addClass('current');
+    if (score < 0) $entry.addClass('negative');
+    $list.append($entry);
+  });
+}
+
 /**
  * Manages the behavior of the play button (start or restart) when clicked.
  * Sets up the game.
@@ -94,7 +241,11 @@ $("#play").on("click", handleClickOfPlay);
  */
 function handleClickOfPlay ()
 {
-  // todo set the game up if the play button is clickable
+  if (!isPlayButtonClickable) {
+    return;
+  }
+
+  setupTheGame();
 }
 
 /**
@@ -110,13 +261,39 @@ function handleClickOfPlay ()
  */
 async function setupTheGame ()
 {
-  // todo show the spinner while setting up the game
+  $("#spinner").removeClass("disabled");
+  isPlayButtonClickable = false;
+  activeClue = null;
+  activeClueMode = 0;
+  categories = [];
+  $("#active-clue").html(null);
+  $("#categories").html(null);
+  $("#clues").html(null);
+  $("#play").text("Game in Progress...");
+  // reset turn to first player when a new game starts
+  currentPlayerIndex = 0;
+  if (players.length === 0) {
+    // default to single player if none set
+    players = ["Player 1"];
+  }
+  // initialize/reset points
+  points = players.map(() => 0);
+  updateTurnDisplay();
+  updateScoreboard();
 
-  // todo reset the DOM (table, button text, the end text)
-
-  // todo fetch the game data (categories with clues)
-
-  // todo fill the table
+  try {
+    const categoryIds = await getCategoryIds();
+    const categoriesData = await Promise.all(categoryIds.map(id => getCategoryData(id)));
+    categories = categoriesData;
+    fillTable(categories);
+  } catch (error) {
+    console.error(error);
+    $("#active-clue").html("Unable to load the game. Please try again.");
+    isPlayButtonClickable = true;
+    $("#play").text("Start the Game!");
+  } finally {
+    $("#spinner").addClass("disabled");
+  }
 }
 
 /**
@@ -129,9 +306,15 @@ async function setupTheGame ()
  */
 async function getCategoryIds ()
 {
-  const ids = []; // todo set after fetching
+  const response = await axios.get(API_URL + "categories", {
+    params: {
+      count: 100
+    }
+  });
 
-  // todo fetch NUMBER_OF_CATEGORIES amount of categories
+  const availableCategories = response.data.filter(category => category.clues_count >= NUMBER_OF_CLUES_PER_CATEGORY);
+  const selectedCategories = _.sampleSize(availableCategories, Math.min(NUMBER_OF_CATEGORIES, availableCategories.length));
+  const ids = selectedCategories.map(category => category.id);
 
   return ids;
 }
@@ -160,15 +343,37 @@ async function getCategoryIds ()
  */
 async function getCategoryData (categoryId)
 {
-  const categoryWithClues = {
-    id: categoryId,
-    title: undefined, // todo set after fetching
-    clues: [] // todo set after fetching
+  const response = await axios.get(API_URL + "category", {
+    params: {
+      id: categoryId
+    }
+  });
+
+  const category = response.data;
+  const validClues = category.clues
+    .filter(clue => clue.question && clue.answer)
+    .map((clue, index) => ({
+      id: clue.id,
+      question: clue.question,
+      answer: clue.answer,
+      // normalize value; if missing assign tiered default; convert 1000 -> 500
+      value: (function() {
+        const raw = clue.value || ((index + 1) * 200);
+        const num = Number(raw) || 0;
+        return (num === 1000) ? 500 : num;
+      })()
+    }));
+
+  const selectedClues = _.sampleSize(validClues, Math.min(NUMBER_OF_CLUES_PER_CATEGORY, validClues.length));
+
+  // Show lower dollar values at the top by sorting the selected clues ascending
+  const orderedClues = selectedClues.sort((a, b) => (Number(a.value) || 0) - (Number(b.value) || 0));
+
+  return {
+    id: category.id,
+    title: category.title,
+    clues: orderedClues
   };
-
-  // todo fetch the category with NUMBER_OF_CLUES_PER_CATEGORY amount of clues
-
-  return categoryWithClues;
 }
 
 /**
@@ -185,14 +390,70 @@ async function getCategoryData (categoryId)
  */
 function fillTable (categories)
 {
-  // todo
+  const $categoriesRow = $("#categories");
+  const $cluesBody = $("#clues");
+
+  $categoriesRow.html(null);
+  $cluesBody.html(null);
+
+  categories.forEach(category => {
+    const $categoryHeader = $("<th>").text(category.title);
+    $categoriesRow.append($categoryHeader);
+  });
+
+  // always render the same number of rows so empty boxes remain after clues are removed
+  const maxRows = NUMBER_OF_CLUES_PER_CATEGORY;
+
+  for (let rowIndex = 0; rowIndex < maxRows; rowIndex += 1) {
+    const $row = $("<tr>");
+
+    categories.forEach(category => {
+      const clue = (Array.isArray(category.clues) && category.clues[rowIndex] !== undefined)
+        ? category.clues[rowIndex]
+        : null;
+      const $cell = $("<td>");
+
+      if (clue) {
+        const $clueButton = $("<button>")
+          .addClass("clue clue-button")
+          .attr("id", `${category.id}-${clue.id}`)
+          .text(`$${clue.value}`);
+
+        $cell.append($clueButton);
+      }
+
+      $row.append($cell);
+    });
+
+    $cluesBody.append($row);
+  }
 }
 
-$(".clue").on("click", handleClickOfClue);
+$("table").on("click", ".clue", handleClickOfClue);
+$("#active-clue").on("submit", "#answer-form", handleSubmitAnswer);
+$("#active-clue").on("click", "#continue-button", handleContinueAfterAnswer);
+
+function renderActiveClueQuestion ()
+{
+  if (!activeClue) {
+    return;
+  }
+
+  $("#active-clue").html(
+    `<div class="question">${activeClue.question}</div>
+    <form id="answer-form">
+      <input id="answer-input" type="text" placeholder="Type your answer here" autocomplete="off" />
+      <button type="submit">Submit Answer</button>
+    </form>
+    <div id="answer-feedback"></div>`
+  );
+
+  $("#answer-input").focus();
+}
 
 /**
  * Manages the behavior when a clue is clicked.
- * Displays the question if there is no active question.
+ * Displays the question if there is no active input.
  *
  * Hints:
  * - Control the behavior using the `activeClueMode` variable.
@@ -203,12 +464,42 @@ $(".clue").on("click", handleClickOfClue);
  */
 function handleClickOfClue (event)
 {
-  // todo find and remove the clue from the categories
+  if (activeClueMode !== 0) {
+    return;
+  }
 
-  // todo mark clue as viewed (you can use the class in style.css), display the question at #active-clue
+  const clueId = event.currentTarget.id;
+  const [categoryId, clueUniqueId] = clueId.split("-");
+  const categoryIndex = categories.findIndex(category => String(category.id) === String(categoryId));
+
+  if (categoryIndex === -1) {
+    return;
+  }
+
+  const category = categories[categoryIndex];
+  const clueIndex = category.clues.findIndex(clue => String(clue.id) === String(clueUniqueId));
+
+  if (clueIndex === -1) {
+    return;
+  }
+
+  activeClue = category.clues[clueIndex];
+  activeClueMode = 1;
+
+  // animate a flip on the clicked button so the user sees a cross-through effect
+  const $button = $(event.currentTarget);
+  $button.addClass("flipped viewed");
+
+  // render the question immediately
+  renderActiveClueQuestion();
+
+  // mark the clue as removed (preserve spot) and re-render the table after the flip animation
+  setTimeout(() => {
+    // keep the category column so empty boxes remain; mark this row as null
+    category.clues[clueIndex] = null;
+    fillTable(categories);
+  }, 600);
 }
-
-$("#active-clue").on("click", handleClickOfActiveClue);
 
 /**
  * Manages the behavior when a displayed question or answer is clicked.
@@ -220,28 +511,74 @@ $("#active-clue").on("click", handleClickOfActiveClue);
  * - After clearing, check the categories array to see if it is empty to decide to end the game.
  * - Don't forget to update the `activeClueMode` variable.
  */
-function handleClickOfActiveClue (event)
+function handleSubmitAnswer (event)
 {
-  // todo display answer if displaying a question
+  event.preventDefault();
 
-  // todo clear if displaying an answer
-  // todo after clear end the game when no clues are left
-
-  if (activeClueMode === 1)
-  {
-    activeClueMode = 2;
-    $("#active-clue").html(activeClue.answer);
+  if (activeClueMode !== 1 || !activeClue) {
+    return;
   }
-  else if (activeClueMode === 2)
-  {
-    activeClueMode = 0;
-    $("#active-clue").html(null);
 
-    if (categories.length === 0)
-    {
-      isPlayButtonClickable = true;
-      $("#play").text("Restart the Game!");
-      $("#active-clue").html("The End!");
+  const answerText = $("#answer-input").val().trim();
+  const normalizedAnswer = answerText.replace(/[^\w]/g, "").toLowerCase();
+  const normalizedCorrect = activeClue.answer.replace(/[^\w]/g, "").toLowerCase();
+  const isCorrect = normalizedAnswer.length > 0 && normalizedCorrect.includes(normalizedAnswer);
+
+  const val = Number(activeClue.value) || 0;
+  let feedbackText;
+  if (isCorrect) {
+    feedbackText = `Correct! You earned ${val} points. The answer is: ${activeClue.answer}`;
+  } else {
+    if (penalizeWrong && val > 0) {
+      feedbackText = `Not quite. You lose ${val} points. The correct answer is: ${activeClue.answer}`;
+    } else {
+      feedbackText = `Not quite. The correct answer is: ${activeClue.answer}`;
     }
   }
+
+  $("#answer-feedback").text(feedbackText);
+  $("#answer-input").prop("disabled", true);
+  $("#answer-form button").prop("disabled", true);
+
+  // award or deduct points for the current player
+  if (players.length > 0) {
+    if (isCorrect) {
+      points[currentPlayerIndex] = (points[currentPlayerIndex] || 0) + val;
+    } else if (penalizeWrong) {
+      points[currentPlayerIndex] = (points[currentPlayerIndex] || 0) - val;
+    }
+    updateScoreboard();
+    saveState();
+  }
+
+  activeClueMode = 2;
+
+  if (categories.length === 0) {
+    isPlayButtonClickable = true;
+    $("#play").text("Restart the Game!");
+    $("#active-clue").append("<div class='game-over'>Game over! Click the button to play again.</div>");
+  } else {
+    $("#active-clue").append("<button id='continue-button' type='button'>Continue</button>");
+  }
 }
+
+function handleContinueAfterAnswer (event)
+{
+  if (activeClueMode !== 2) {
+    return;
+  }
+
+  // advance to next player
+  if (players.length > 0) {
+    currentPlayerIndex = (currentPlayerIndex + 1) % players.length;
+  }
+  updateTurnDisplay();
+  saveState();
+
+  activeClueMode = 0;
+  activeClue = null;
+  $("#active-clue").html(null);
+}
+
+// Load persisted state on startup
+loadState();

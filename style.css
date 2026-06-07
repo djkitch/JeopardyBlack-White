@@ -1,23 +1,266 @@
-/*
-  You don't need to touch this file to complete the assignment!
-  Unless you want to add styles and make it look more beautiful.
-*/
-
-/*
-  Some colors you may find useful:
-  #115ff4
-  #060ce9
-  #28a200
-  #8d2ab5
-  #74119c
-*/
+h1
+{
+  text-align: center;
+  font-size: 4rem;
+  font-weight: bold;
+  color: white;
+}
 
 .disabled
 {
   display: none;
 }
 
+/* Add top padding so fixed scoreboard doesn't overlap page content */
+body
+{
+  padding-top: 4rem;
+  background-color: black;
+  color: white;
+}
+
+@media (max-width: 600px) {
+  body { padding-top: 6rem; }
+}
+
+table
+{
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+th,
+td
+{
+  border: 2px solid #060ce9;
+  padding: 1rem;
+  text-align: center;
+  vertical-align: middle;
+}
+
+th
+{
+  background: #115ff4;
+  color: white;
+  text-transform: uppercase;
+  font-size: 1rem;
+}
+
+button.clue-button
+{
+  width: 100%;
+  height: 100%;
+  border: none;
+  background: #060ce9;
+  color: white;
+  font-weight: bold;
+  padding: 1rem;
+  cursor: pointer;
+}
+
+button.clue-button:hover
+{
+  background: #0741d1;
+}
+
+button.clue-button.viewed
+{
+  background: #444;
+  color: #ccc;
+  text-decoration: line-through;
+  cursor: default;
+}
+
+#active-clue
+{
+  min-height: 4rem;
+  margin-top: 1rem;
+  padding: 1rem;
+  border: 2px solid #115ff4;
+}
+
 .viewed
 {
   text-decoration: line-through;
+}
+
+/* Players control and answer form styles */
+#players-control
+{
+  margin: 1rem 0;
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+#player-names
+{
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.player-name
+{
+  padding: 0.25rem;
+  width: 8rem;
+}
+
+.player-name.current
+{
+  outline: 2px solid #28a200;
+  background: #eafbe9;
+}
+
+.score-entry
+{
+  padding: 0.15rem 0.25rem;
+}
+
+.score-entry.current
+{
+  background: rgba(255,255,255,0.12);
+  font-weight: bold;
+  border-radius: 3px;
+}
+
+.score-entry.negative
+{
+  color: #ff6b6b;
+}
+
+#players-control input[type="number"]
+{
+  width: 4rem;
+  padding: 0.25rem;
+}
+
+#turn-display
+{
+  margin-left: 1rem;
+  font-weight: bold;
+}
+
+#scoreboard
+{
+  position: fixed;
+  top: 1rem;
+  right: 1rem;
+  background: rgba(17,95,244,0.95);
+  color: white;
+  padding: 0.75rem 1rem;
+  border-radius: 6px;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+  text-align: left;
+  z-index: 1000;
+}
+
+#scoreboard-list
+{
+  margin-top: 0.25rem;
+  font-size: 0.9rem;
+}
+
+#active-clue .question
+{
+  margin-bottom: 1rem;
+  font-size: 1.1rem;
+  font-weight: bold;
+}
+
+#answer-form
+{
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
+}
+
+#answer-input
+{
+  flex: 1 1 200px;
+  padding: 0.75rem;
+  border: 2px solid #060ce9;
+  border-radius: 4px;
+  background-color: white;
+  color: black;
+}
+
+#answer-form button,
+#continue-button
+{
+  border: none;
+  background: #115ff4;
+  color: white;
+  padding: 0.75rem 1rem;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+#continue-button:hover,
+#answer-form button:hover
+{
+  background: #0b3bd7;
+}
+
+.game-over
+{
+  margin-top: 1rem;
+  color: #28a200;
+  font-weight: bold;
+}
+
+/* Flip animation for selected clues */
+button.clue-button
+{
+  position: relative;
+  overflow: hidden;
+  transform-style: preserve-3d;
+  transition: transform 0.6s ease, color 0.2s ease;
+}
+
+button.clue-button.flipped
+{
+  transform: rotateY(180deg);
+  color: transparent;
+  cursor: default;
+}
+
+/* Red cross overlay made with two pseudo elements */
+button.clue-button::before,
+button.clue-button::after
+{
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 140%;
+  height: 12px;
+  background: rgba(255,0,0,0.85);
+  transform-origin: center;
+  opacity: 0;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+  pointer-events: none;
+}
+
+button.clue-button::before { transform: translate(-50%, -50%) rotate(45deg) scaleX(0); }
+button.clue-button::after  { transform: translate(-50%, -50%) rotate(-45deg) scaleX(0); }
+
+button.clue-button.flipped::before,
+button.clue-button.flipped::after
+{
+  opacity: 1;
+  transform: translate(-50%, -50%) rotate(45deg) scaleX(1);
+}
+
+button.clue-button.flipped::after { transform: translate(-50%, -50%) rotate(-45deg) scaleX(1); }
+
+/* Slightly dim viewed state as fallback */
+button.clue-button.viewed
+{
+  background: #444;
+  color: #ccc;
+  text-decoration: line-through;
+  cursor: default;
 }

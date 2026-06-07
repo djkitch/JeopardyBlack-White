@@ -18,11 +18,29 @@
   </head>
   <body>
     <h1>Jeopardy!</h1>
-
     <button id="play">
       <!-- When the game ends, update the text. -->
       Start the Game!
     </button>
+
+    <div id="scoreboard">
+      <strong>Team Points</strong>
+      <div id="scoreboard-list">—</div>
+    </div>
+
+    <div id="players-control">
+      <label for="num-players">Players:</label>
+      <input id="num-players" type="number" min="1" max="16" value="1">
+      <button id="set-players">Set Players</button>
+
+      <label><input id="penalize-wrong" type="checkbox"> Penalize wrong answers</label>
+      <label><input id="group-teams" type="checkbox"> Group into teams</label>
+      <label for="team-size">Team size:</label>
+      <input id="team-size" type="number" min="1" max="16" value="2" style="width:3rem;">
+
+      <div id="player-names"></div>
+      <div id="turn-display">Current turn: —</div>
+    </div>
 
     <section>
       <table>
@@ -31,18 +49,13 @@
             <!-- For each category, append a th element here. -->
           </tr>
         </thead>
-        <tbody>
-          <tr id="clues">
-            <!-- For each category, append a td elements here. -->
-            <!-- For each clue in a category, append a tr element to the corresponding td. -->
-          </tr>
+        <tbody id="clues">
+          <!-- For each clue row, append a tr element here. -->
         </tbody>
       </table>
 
       <div id="active-clue">
-        <!-- When a clue is clicked, show the question here. -->
-        <!-- When a question is clicked, show the answer here. -->
-        <!-- When the game ends, show it here. -->
+        <!-- When a clue is clicked, show the question and answer input here. -->
       </div>
     </section>
 
